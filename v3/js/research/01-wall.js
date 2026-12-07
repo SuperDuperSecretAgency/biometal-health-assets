@@ -13,7 +13,7 @@
    7 Dec 2026 (client round of 5 Dec): every paper in the list below is on the wall (six columns); each page
    keeps one stacking order the whole way (the order it files in, later above earlier), so nothing pops or
    clips through at take-off or landing; the column names and their "More below" links sit under the pages,
-   and on phones a column's name comes up only once its last page has landed. */
+   and on phones the names come up only once the last page of the wall has landed (no label under the pile). */
 (function () {
   'use strict';
 
@@ -36,8 +36,8 @@
     maxShow: 0.36,      // most share of each filed page that shows in its column
     evenSteps: false,   // true: every column cascades at the fullest column's step (a tidier grid, less of each page)
     leaveOut: [],       // data-ids to take off the wall (7 Dec: every listed paper is on it)
-    nameAfterLast: 'narrow'   // when a column's name comes up: 'narrow' = after its last page lands on phones,
-                              // after its first elsewhere; true = after its last everywhere; false = after its first
+    nameAfterLast: 'narrow'   // when the names come up: 'narrow' = on phones after the wall's last page lands,
+                              // elsewhere as each column's first lands; true = after the last everywhere; false = first
   });
 
   var BMH = window.BMH;
@@ -49,9 +49,9 @@
   var cols = [].slice.call(sec.querySelectorAll('.wall__col'));
   var names = cols.map(function (c) { return c.querySelector('.wall__name'); });
   var mores = cols.map(function (c) { return c.querySelector('.res-wall_more'); });   // "More below" (7 Dec)
-  function moreH() {
-    var m = mores[0];
-    if (!m) return 0;
+  function moreH() {                                         // height the link adds below a column (0 when it sits beside the name)
+    var m = mores[0], n = names[0];
+    if (!m || m.offsetTop < n.offsetTop + n.offsetHeight) return 0;
     return m.offsetHeight + (parseFloat(getComputedStyle(m).marginTop) || 0);
   }
 
@@ -139,10 +139,10 @@
     seq.forEach(function (p, i) { p.start = i * stagger; });
     pages.travel = travel;
     seq.forEach(function (p, i) { p.z = 10 + i; });            // one stacking order: later movers above earlier ones
+    pages.lastStart = n ? seq[n - 1].start : 0;
     cols.forEach(function (c, ci) {
       var mine = seq.filter(function (p) { return p.col === ci; });
       c._first = mine.length ? mine[0].start : 0;
-      c._last = mine.length ? mine[mine.length - 1].start : 0;
     });
   })();
 
@@ -245,10 +245,10 @@
       }
     }
 
-    // each property name (and its "More below") comes up as its first page lands; on phones, as its last does
+    // each property name (and its "More below") comes up as its first page lands; on phones, after the last page lands
     var afterLast = KNOBS.nameAfterLast === true || (KNOBS.nameAfterLast === 'narrow' && narrow);
     for (var c = 0; c < cols.length; c++) {
-      var tf = BMH.clamp((q - (afterLast ? cols[c]._last : cols[c]._first)) / pages.travel, 0, 1);
+      var tf = BMH.clamp((q - (afterLast ? pages.lastStart : cols[c]._first)) / pages.travel, 0, 1);
       var o = BMH.smooth(0.55, 1, tf);
       var ov = o >= 1 ? '' : o.toFixed(3);
       names[c].style.opacity = ov;
