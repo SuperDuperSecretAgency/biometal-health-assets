@@ -9,7 +9,11 @@
    Every frame is a function of scroll position, so it reverses on the way up and stops when the
    scroll stops. The sorted layout is plain CSS; this file only offsets pages from it (FLIP), so at
    the end of the sort every page is untransformed, unfiltered and fully opaque.
-   Reduced motion: no pin and no motion, just the sorted columns, sharp. */
+   Reduced motion: no pin and no motion, just the sorted columns, sharp.
+   7 Dec 2026 (client round of 5 Dec): every paper in the list below is on the wall (six columns); each page
+   keeps one stacking order the whole way (the order it files in, later above earlier), so nothing pops or
+   clips through at take-off or landing; the column names and their "More below" links sit under the pages,
+   and on phones a column's name comes up only once its last page has landed. */
 (function () {
   'use strict';
 
@@ -31,7 +35,9 @@
     minShow: 0.17,      // least share of each filed page that shows in its column
     maxShow: 0.36,      // most share of each filed page that shows in its column
     evenSteps: false,   // true: every column cascades at the fullest column's step (a tidier grid, less of each page)
-    leaveOut: ['xia-2025', 'liao-2020', 'guo-2025', 'alker-2018']   // not zinc-implant papers (magnesium, PEEK, titanium, nutrition); off the wall and the list
+    leaveOut: [],       // data-ids to take off the wall (7 Dec: every listed paper is on it)
+    nameAfterLast: 'narrow'   // when a column's name comes up: 'narrow' = after its last page lands on phones,
+                              // after its first elsewhere; true = after its last everywhere; false = after its first
   });
 
   var BMH = window.BMH;
@@ -42,6 +48,12 @@
   var stage = sec.querySelector('.wall__stage');
   var cols = [].slice.call(sec.querySelectorAll('.wall__col'));
   var names = cols.map(function (c) { return c.querySelector('.wall__name'); });
+  var mores = cols.map(function (c) { return c.querySelector('.res-wall_more'); });   // "More below" (7 Dec)
+  function moreH() {
+    var m = mores[0];
+    if (!m) return 0;
+    return m.offsetHeight + (parseFloat(getComputedStyle(m).marginTop) || 0);
+  }
 
   // pages the knobs leave out go before anything is measured
   (KNOBS.leaveOut || []).forEach(function (id) {
@@ -70,7 +82,7 @@
       names.forEach(function (n) { nameH = Math.max(nameH, n.offsetHeight); });
       sec.style.setProperty('--name-h', nameH + 'px');
       var colW = cols[0].clientWidth;
-      var h = avail - nameH - gap;                               // room for the tallest cascade
+      var h = avail - nameH - gap - moreH();                     // room for the tallest cascade
       var pw = Math.min(colW, h / (1 + (most - 1) * KNOBS.minShow) / RATIO);
       pw = Math.max(pw, Math.min(colW, 90));
       var ph = pw * RATIO;
@@ -84,7 +96,7 @@
       });
     } else {
       var rowGap = 14, nameHn = names[0].offsetHeight;
-      var row = (avail - rowGap * (cols.length - 1)) / cols.length - nameHn - gap;
+      var row = (avail - rowGap * (cols.length - 1)) / cols.length - nameHn - gap - moreH();
       var cw = cols[0].clientWidth;
       var pwn = Math.min(row / RATIO, cw / (1 + (most - 1) * 0.55));
       pwn = Math.max(pwn, 44);
@@ -126,9 +138,11 @@
     var stagger = n > 1 ? (1 - travel) / (n - 1) : 0;
     seq.forEach(function (p, i) { p.start = i * stagger; });
     pages.travel = travel;
+    seq.forEach(function (p, i) { p.z = 10 + i; });            // one stacking order: later movers above earlier ones
     cols.forEach(function (c, ci) {
-      var first = seq.filter(function (p) { return p.col === ci; })[0];
-      c._first = first ? first.start : 0;
+      var mine = seq.filter(function (p) { return p.col === ci; });
+      c._first = mine.length ? mine[0].start : 0;
+      c._last = mine.length ? mine[mine.length - 1].start : 0;
     });
   })();
 
@@ -185,7 +199,7 @@
       if (t >= 1) {                                            // filed: exactly the CSS layout
         el.style.transform = 'none';
         el.style.filter = '';
-        el.style.zIndex = String(30 + p.slot);
+        el.style.zIndex = String(p.z);
         el.style.boxShadow = '';
         p.img.style.opacity = '';
         continue;
@@ -222,20 +236,23 @@
 
       if (t > 0) {                                             // in flight: above everything, lifted
         var l = Math.sin(Math.PI * t);
-        el.style.zIndex = '60';
+        el.style.zIndex = String(p.z);
         el.style.boxShadow = '0 ' + (12 + 26 * l).toFixed(0) + 'px ' + (14 + 40 * l).toFixed(0) + 'px ' +
           (-12 + 2 * l).toFixed(0) + 'px rgba(15,41,66,' + (0.28 - 0.08 * l).toFixed(3) + ')';
       } else {                                                 // still on the wall: stacked by depth
-        el.style.zIndex = String(1 + Math.round(p.d * 20));
+        el.style.zIndex = String(p.z);
         el.style.boxShadow = '';
       }
     }
 
-    // each property name comes up as its first page lands
+    // each property name (and its "More below") comes up as its first page lands; on phones, as its last does
+    var afterLast = KNOBS.nameAfterLast === true || (KNOBS.nameAfterLast === 'narrow' && narrow);
     for (var c = 0; c < cols.length; c++) {
-      var tf = BMH.clamp((q - cols[c]._first) / pages.travel, 0, 1);
+      var tf = BMH.clamp((q - (afterLast ? cols[c]._last : cols[c]._first)) / pages.travel, 0, 1);
       var o = BMH.smooth(0.55, 1, tf);
-      names[c].style.opacity = o >= 1 ? '' : o.toFixed(3);
+      var ov = o >= 1 ? '' : o.toFixed(3);
+      names[c].style.opacity = ov;
+      if (mores[c]) mores[c].style.opacity = ov;
     }
   }
 
