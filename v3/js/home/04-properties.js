@@ -30,10 +30,26 @@
        band through BMH.rect (measured before any section writes a style that frame); boxes and the
        numeral's safe rect are cached on resize. No throwaway probe canvas.
      - The phone switch is matchMedia('(max-width: 760px)'), this section's own CSS breakpoint. */
+/* r12 (7 Dec 2026, client feedback of 5 Dec): five steps again, the shared five of Home and Technology (Fights infection,
+   May reduce inflammation, Supports new bone formation, Body friendly, Dissolves on schedule). The inflammation step is back
+   in its own window with its pre-r11 look (knob inflammation 'a'); with inflammation 'none' the four-step r11 cut still works.
+   The sequence plays on its own (client: "Remove 'scroll' image progression and replace with GIF that automatically
+   progresses. We should control speed"): knob autoplay, true by default. u then runs on a clock while the section is in
+   view: one step per holdMs, each step's motion playing inside its window as it did under scroll, the copy changing in
+   fadeMs; after the healed bone it fades out and starts over (looping is the client's ask), and it pauses off screen.
+   The section is one screen tall; with autoplay false the script makes the track tall and the frame sticky again and
+   scroll drives u as before. The step's numeral moves above the scene (knob numbers 'above', Koji: numbers above their
+   images): one numeral at the top of the band, in the step headline's type, changing with its step.
+   Knobs: BMH_KNOBS.properties (or BMH_KNOBS.props) = { autoplay, holdMs, fadeMs, numbers, ... }. */
 (function () {
   'use strict';
 
   var KNOBS = window.BMH.knobs('properties', {
+    /* autoplay (r12) */
+    autoplay: true,         /* true: the sequence plays on its own while in view, loops, pauses off screen. false: scroll drives it */
+    holdMs: 2500,           /* ms per step */
+    fadeMs: 400,            /* ms a copy change takes, and the fade between the end and the start of the loop */
+
     /* scroll */
     scrollPerStep: 1.0,     /* viewports of scroll per property */
     openHold: 0.5,          /* steps of scroll held on the opening frame */
@@ -63,7 +79,7 @@
        'a' heat on the bone: a red core at the break, amber round it, cooling to plain bone.
        'b' a warm glow round the break, swollen at first, then shrinking away.
        'c' hot spots round the break; zinc spreads off the plate and puts them out one by one. */
-    inflammation: 'none',   /* r11: 'none', the step is cut and the break never shows heat. 'a' | 'b' | 'c' keep their look (unused) */
+    inflammation: 'a',      /* r12: 'a', the step is back (May reduce inflammation). 'none' cuts it again (r11's four steps) */
     warmBefore: 0.35,       /* how inflamed the break looks before step two, 0..1. It peaks as step two begins */
     heatWidthMM: 11,        /* (a, c) how far the heat spreads along the bone from the break */
     heatGlow: 0.5,          /* (a, c) how much the heat glows rather than stains, 0..1 */
@@ -104,9 +120,11 @@
     maxDpr: 2,
 
     /* the numerals (v3) */
-    numbers: 'headline',    /* 'headline' (Andrew, 5 Nov 2026): each step's numeral is part of its headline, in the headline's own
+    numbers: 'above',       /* r12 'above' (Koji, 5 Dec 2026: the step numbers above their images): one numeral at the top of the
+                               scene's band, in the step headline's type, changing with its step; the headlines lose theirs. */    /* 'headline' (Andrew, 5 Nov 2026): each step's numeral is part of its headline, in the headline's own
                                font ("1. Fights infection"), and on the rail; nothing on the scene. 'rail+canvas' (4 Nov): on the
                                rail and, one at a time, on the scene. 'rail': the rail only (and the phone's steps). 'off': none */
+    aboveGap: 0.6,          /* numbers 'above': the numeral's distance below the headline's band edge, in the numeral's own size */
     numberOffset: [-36, -32],  /* px from the point a numeral names to the numeral's centre: a little up and left */
     tickPx: 0,              /* 0: the numeral alone. 14: a 14 px hairline from it toward the point it names */
     numberSize: null,       /* a CSS length for the scene's and the steps' numerals. null: .seq-n's clamp(1.125rem, 1.6vw, 1.5rem) */
@@ -114,12 +132,15 @@
     numberTint: '--text',   /* '--text' or '--brand': the scene's and the steps' numerals (the rail keeps its label colours) */
 
     /* reduced motion: the moment each still is taken, in u */
-    stills: [1.05, 2.45, 3.05, 5.1],   /* r11: four steps (was 1.05, 1.95, 3.45, 4.05, 6.1 with the inflammation step) */
+    stills: null,           /* null: [1.05, 1.95, 3.45, 4.05, 6.1] with five steps, [1.05, 2.45, 3.05, 5.1] with four (r11) */
 
     /* the headline (5 Nov 2026: Andrew asked for cleaner options; board v3-props-headline).
        null: the markup's. A string replaces the H2's text */
     headline: null
   });
+  /* BMH_KNOBS.props is an alias of BMH_KNOBS.properties (r12) */
+  var ALIAS = (window.BMH_KNOBS || {}).props;
+  if (ALIAS) for (var ak in ALIAS) if (Object.prototype.hasOwnProperty.call(ALIAS, ak)) KNOBS[ak] = ALIAS[ak];
   var INFL = ({ a: 'INFL_A', b: 'INFL_B', c: 'INFL_C' })[KNOBS.inflammation] || 'INFL_A';
 
   var BMH = window.BMH;
@@ -158,7 +179,11 @@
      125-degree cone; the shallower underside inside it stays clear of the cone */
   var SCREW_SEAT = PG.CB + (2.8 - PG.BR) * (PG.T - PG.CB) / (PG.CT - PG.BR);
   var plateK = 1;          /* plate mm -> bone mm, set from KNOBS.boneLength once the bone is loaded */
-  var NSTEP = 4;            /* r11: the inflammation step is cut */
+  var NSTEP = KNOBS.inflammation === 'none' ? 4 : 5;   /* r12: five steps; r11's cut (four) when inflammation is 'none' */
+  if (!KNOBS.stills) KNOBS.stills = NSTEP === 5 ? [1.05, 1.95, 3.45, 4.05, 6.1] : [1.05, 2.45, 3.05, 5.1];
+  var AUTO = !!KNOBS.autoplay && !(window.BMH && window.BMH.reduced);
+  if (AUTO && KNOBS.holdMs > 0) KNOBS.wipe = clampN(KNOBS.fadeMs / KNOBS.holdMs, 0.02, 0.9);
+  function clampN(x, a, b) { return Math.min(b, Math.max(a, x)); }
   var O = KNOBS.openHold, L = KNOBS.openHold + NSTEP + KNOBS.endHold;
 
   var track = root.querySelector('.props__track');
@@ -177,6 +202,7 @@
   /* the numerals' knobs: which show (CSS keys on data-numbers), their size and tint, the hairline */
   root.setAttribute('data-numbers', KNOBS.numbers);
   var markOn = KNOBS.numbers === 'rail+canvas' && !!mark;
+  var aboveOn = KNOBS.numbers === 'above' && !!mark;
   var tickOn = markOn && !!tick && KNOBS.tickPx > 0;
   [mark, tick].concat(stepNums).forEach(function (el) {
     if (!el) return;
@@ -190,7 +216,7 @@
 
   /* step k, fraction a..b of its window -> 0..1. k is the story's old numbering (1..5, 2 the inflammation step, cut in
      r11): steps 3..5 play in windows 2..4, so each keeps its own motion exactly. */
-  function S(u, k, a, b) { var w = k >= 3 ? k - 1 : k; return smooth(O + w - 1 + a, O + w - 1 + b, u); }
+  function S(u, k, a, b) { var w = NSTEP === 4 && k >= 3 ? k - 1 : k; return smooth(O + w - 1 + a, O + w - 1 + b, u); }
 
   /* ======================================================================
      The story as functions of u
@@ -224,7 +250,7 @@
     s.seam = S(u, 3, 0.30, 0.90);
     s.creep = S(u, 3, 0.22, 0.96) * KNOBS.creepMM;
     s.soft = S(u, 4, 0.05, 0.62);
-    s.p4 = u - (O + 2);              /* particle clock, step-four units (old step four, now step three) */
+    s.p4 = u - (O + NSTEP - 2);      /* particle clock, step-four units (the body-friendly step: fourth of five, third of four) */
     s.dissolve = S(u, 5, 0.03, 0.46);
     /* where each screw was, new bone fills in (pale, never a dark hole) and is gone as the plate goes */
     s.holeR = 1.8 * plateK * (1 - S(u, 5, 0.26, 0.50));   /* bone mm; just under the 2.0 mm thread radius */
@@ -289,9 +315,16 @@
         setMask(lines[k][j], k * 3 + j, maskFor(pIn, pOut));
       }
     }
-    var bIn = clamp((u - (O + NSTEP)) / (W / 2), 0, 1);
-    setMask(btn, 99, maskFor(bIn, 0));
-    root.classList.toggle('is-end', bIn > 0.02);
+    if (AUTO) {
+      /* autoplay: the button stays, the loop never takes it away */
+      if (btn) setMask(btn, 99, 'none');
+      root.classList.add('is-end');
+    } else {
+      var bIn = clamp((u - (O + NSTEP)) / (W / 2), 0, 1);
+      setMask(btn, 99, maskFor(bIn, 0));
+      root.classList.toggle('is-end', bIn > 0.02);
+    }
+    placeAbove(u);
 
     var on = u < O * 0.55 ? -1 : clamp(Math.floor(u - O + 0.001), 0, NSTEP - 1);
     for (var i = 0; i < labels.length; i++) {
@@ -301,8 +334,36 @@
     railFill.style.transform = 'scaleY(' + clamp((u - O) / NSTEP, 0, 1).toFixed(4) + ')';
   }
 
+  /* r12, numbers 'above': one numeral at the top of the scene's band, over the bone, left-aligned with the step's
+     headline and in its type; it changes with its step's words (the same wipe) */
+  var aboveW = 0, aboveK = -1;
+  function placeAboveBox() {
+    if (!aboveOn) return;
+    var word = lines[0] && lines[0][0];
+    var fr = canvas.getBoundingClientRect(), b = bandEl.getBoundingClientRect();
+    if (word) {
+      var cs = getComputedStyle(word);
+      ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'color'].forEach(function (k) { mark.style[k] = cs[k]; });
+      var wb = word.getBoundingClientRect();
+      var gap = (parseFloat(cs.fontSize) || 40) * KNOBS.aboveGap;
+      mark.style.transform = 'translate3d(' + (wb.left - fr.left).toFixed(1) + 'px,' + (b.top - fr.top + gap).toFixed(1) + 'px,0)';
+    }
+    aboveW = window.innerWidth;
+  }
+  function placeAbove(u) {
+    if (!aboveOn) return;
+    if (aboveW !== window.innerWidth) placeAboveBox();
+    var W = KNOBS.wipe;
+    var k = u < O + 1 ? 0 : Math.min(NSTEP - 1, Math.floor(u - O));
+    var uIn = k === 0 ? O * 0.55 : O + k, uOut = k === NSTEP - 1 ? 1e9 : O + k + 1;
+    var pIn = clamp((u - uIn) / (W / 2), 0, 1), pOut = clamp((u - (uOut - W / 2)) / (W / 2), 0, 1);
+    setMask(mark, 100, maskFor(pIn, pOut));
+    if (k !== aboveK) { aboveK = k; mark.textContent = String(k + 1); }
+  }
+
   labels.forEach(function (el, i) {
     el.addEventListener('click', function () {
+      if (AUTO) { autoJump(i === 0 ? O * 0.55 : O + i); return; }
       var r = box(track), span = r.height - BMH.vh();
       var top = window.scrollY + r.top + span * ((O + i + 0.62) / L);
       window.scrollTo({ top: top, behavior: BMH.reduced ? 'auto' : 'smooth' });
@@ -662,12 +723,14 @@
     var rim = 0.15 + 0.26 * KNOBS.haloReachMM;       /* the halo's radius while it shows most (story(): h about 0.26) */
     var low = 1;                                     /* plate-local +Z is world (0, -cos phi, sin phi): lower on screen */
     var z4 = low * (PG.W + 1.6);
-    return [   /* r11: the break's anchor (old step two) is gone with its step */
+    var a = [
       new THREE.Vector3(far * (PG.HL + rim), PG.T + 0.05, 0),
       new THREE.Vector3(-far * PG.XI, PG.T, low * PG.R),
       boneSurface(boneRoot, 0, z4) || new THREE.Vector3(0, -0.3, z4),
       new THREE.Vector3(0, PG.T, 0)
     ];
+    if (NSTEP === 5) a.splice(1, 0, null);   /* the break: breakC, in the bone's mm (placeMark) */
+    return a;
   }
   /* the bone's surface under a plate-local (x, z), in plate-local mm: the specks' raycast */
   function boneSurface(boneRoot, x, z) {
@@ -1215,7 +1278,7 @@
     if (pIn <= 0 || pOut >= 1) return;                       /* out of sight: nothing to place */
 
     var a = tmpA || (tmpA = new THREE.Vector3());
-    plateFrame.localToWorld(a.copy(anchors[k]));
+    if (anchors[k]) plateFrame.localToWorld(a.copy(anchors[k])); else a.copy(breakC);
     a.project(camera);
     if (a.z > 1) return;
     var ax = (a.x * 0.5 + 0.5) * size.w, ay = (0.5 - a.y * 0.5) * size.h;
@@ -1243,7 +1306,35 @@
   var drawnU = -1, warmed = false, near = false;   /* drawnU: the u the canvas shows; warmed: every shader compiled */
 
   function currentU() {
+    if (AUTO) return autoU;
     return clamp(BMH.pinProgress(track), 0, 1) * L;
+  }
+
+  /* ---- r12: the clock. u advances one step per holdMs while the section is in view (and the tab is showing); after
+     the end hold the scene and the copy fade out over fadeMs, u goes back to 0, and they fade in again ---- */
+  var autoU = 0, inView = false, rafId = 0, lastT = 0, fadeState = null, fadeT = 0;
+  function autoTick(now) {
+    rafId = 0;
+    if (!inView || document.hidden) { lastT = 0; return; }
+    var dt = lastT ? Math.min(100, now - lastT) : 0;
+    lastT = now;
+    if (ready || !hasGL) {
+      if (!fadeState) {
+        autoU += dt / Math.max(200, KNOBS.holdMs);
+        if (autoU >= L) { autoU = L; fadeState = 'out'; fadeT = 0; root.classList.add('is-fade'); }
+      } else {
+        fadeT += dt;
+        if (fadeState === 'out' && fadeT >= KNOBS.fadeMs) { autoU = 0; fadeState = 'in'; fadeT = 0; root.classList.remove('is-fade'); }
+        else if (fadeState === 'in' && fadeT >= KNOBS.fadeMs) fadeState = null;
+      }
+    }
+    frame();
+    rafId = requestAnimationFrame(autoTick);
+  }
+  function autoRun() { if (!rafId && inView && !document.hidden) { lastT = 0; rafId = requestAnimationFrame(autoTick); } }
+  function autoJump(u) {
+    autoU = u; fadeState = null; root.classList.remove('is-fade');
+    frame(true); autoRun();
   }
 
   /* draw u at the canvas's size (fr, b: boxes read before any write). The first draw compiles every material, the
@@ -1300,6 +1391,7 @@
       canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
       renderer.setSize(w, h, false);
       size = { w: w, h: h, cx: w / 2, cy: h / 2, bw: w, bh: h, phone: phone };
+      var word0 = lines[0] && lines[0][0], cs0 = word0 ? getComputedStyle(word0) : null;
       steps.forEach(function (li, k) {
         apply(KNOBS.stills[k]);
         renderer.render(scene, camera);
@@ -1309,6 +1401,16 @@
         img.width = w; img.height = h;
         img.src = canvas.toDataURL('image/png');
         li.insertBefore(img, li.firstChild);
+        if (KNOBS.numbers === 'above') {
+          /* r12: the step's numeral above its still, in the headline's type */
+          var n = document.createElement('p');
+          n.className = 'props__still-n';
+          n.setAttribute('aria-hidden', 'true');
+          n.textContent = String(k + 1);
+          n.style.margin = '0';
+          if (cs0) ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'color'].forEach(function (p) { n.style[p] = cs0[p]; });
+          li.insertBefore(n, img);
+        }
       });
     }).catch(function (e) { if (window.console) console.warn('04-properties:', e); });
   }
@@ -1316,6 +1418,19 @@
   function live() {
     root.classList.add('is-live');
     root.style.setProperty('--props-len', (KNOBS.scrollPerStep * L).toFixed(3));
+    var frameEl = root.querySelector('.props__frame');
+    if (AUTO) {
+      /* one screen tall (the Designer's track is), the clock drives u */
+      root.classList.add('is-auto');
+      root.style.setProperty('--props-fade', Math.max(0, KNOBS.fadeMs) + 'ms');
+      BMH.visible(root, function (v) { inView = v; if (v) autoRun(); }, '-15% 0px');
+      document.addEventListener('visibilitychange', autoRun);
+    } else {
+      /* scroll drives u: the track is as tall as the story, the frame sticks while it plays */
+      if (track) track.style.height = (KNOBS.scrollPerStep * L * 100).toFixed(1) + 'svh';
+      if (frameEl) { frameEl.style.position = 'sticky'; frameEl.style.top = '0px'; }
+    }
+    if (aboveOn) { placeAboveBox(); window.addEventListener('resize', function () { aboveW = 0; }); }
     BMH.visible(root, function (v) { onScreen = v; if (v) frame(true); });
     BMH.onScroll(function () { frame(); });
     if (!hasGL) return;
