@@ -48,7 +48,15 @@
     /* autoplay (r12) */
     autoplay: true,         /* true: the sequence plays on its own while in view, loops, pauses off screen. false: scroll drives it */
     holdMs: 2500,           /* ms per step */
-    fadeMs: 400,            /* ms a copy change takes, and the fade between the end and the start of the loop */
+    fadeMs: 400,            /* ms of the fade between the end and the start of the loop (and the copy wipe when labelRoll is off) */
+    /* r12c (Andrew, 7 Dec 2026: "fading up in… the top one is rolling out and the new one's rolling in"): under autoplay
+       the step's label (number, title, subline) rolls: the old one rises and fades out, the new one rises from below and
+       fades in, a little after. */
+    labelRoll: true,
+    labelRise: 16,          /* px of travel (at a 16 px root; scales with the root font size) */
+    labelMs: 500,           /* ms each label takes to roll out or in */
+    labelStagger: 120,      /* ms the new label starts after the old one */
+    labelEase: 'cubic-bezier(0.22, 1, 0.36, 1)',
 
     /* scroll */
     scrollPerStep: 1.0,     /* viewports of scroll per property */
@@ -305,9 +313,46 @@
     lastMask[i] = m;
     el.style.webkitMaskImage = m; el.style.maskImage = m;
   }
+  /* r12c: the label roll (autoplay). One label shows; a step change rolls the old one up and out and the new one up and in */
+  var rollK = -2, rollReady = false;
+  function rollSet(li, o, y) { if (li._bmhA) { li._bmhA.cancel(); li._bmhA = null; } li.style.opacity = o; li.style.transform = y ? 'translate3d(0,' + y + 'px,0)' : 'none'; }
+  function rollAnim(li, from, to, delay) {
+    if (li._bmhA) li._bmhA.cancel();
+    rollSet(li, String(to[0]), to[1]);
+    if (!li.animate) return;
+    li._bmhA = li.animate([
+      { opacity: from[0], transform: 'translate3d(0,' + from[1] + 'px,0)' },
+      { opacity: to[0], transform: 'translate3d(0,' + to[1] + 'px,0)' }
+    ], { duration: Math.max(0, KNOBS.labelMs), delay: delay || 0, easing: KNOBS.labelEase, fill: 'backwards' });
+  }
+  function roll(u) {
+    if (!rollReady) {
+      rollReady = true;
+      lines.forEach(function (ls, k) { ls.forEach(function (el, j) { setMask(el, k * 3 + j, 'none'); }); });
+    }
+    var k = u < O * 0.55 ? -1 : clamp(Math.floor(u - O + 0.001), 0, NSTEP - 1);
+    if (k === rollK) return;
+    var prev = rollK; rollK = k;
+    var rise = KNOBS.labelRise * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+    var animate = prev >= -1 && !root.classList.contains('is-fade');
+    steps.forEach(function (li, i) {
+      if (i === k || i === prev) return;
+      rollSet(li, '0', 0);
+    });
+    if (prev >= 0 && steps[prev]) {
+      if (animate && k >= 0) rollAnim(steps[prev], [1, 0], [0, -rise], 0);
+      else rollSet(steps[prev], '0', 0);
+    }
+    if (k >= 0 && steps[k]) {
+      if (animate) rollAnim(steps[k], [0, rise], [1, 0], prev >= 0 ? KNOBS.labelStagger : 0);
+      else rollSet(steps[k], '1', 0);
+    }
+  }
+
   function copy(u) {
     var W = KNOBS.wipe;
-    for (var k = 0; k < NSTEP; k++) {
+    if (AUTO && KNOBS.labelRoll) roll(u);
+    else for (var k = 0; k < NSTEP; k++) {
       var uIn = k === 0 ? O * 0.55 : O + k, uOut = k === NSTEP - 1 ? 1e9 : O + k + 1;
       for (var j = 0; j < lines[k].length; j++) {
         /* the old line is wiped off, then the new one wiped on, in the same place; lines stagger */
