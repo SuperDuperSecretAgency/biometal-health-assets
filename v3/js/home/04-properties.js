@@ -120,10 +120,12 @@
     maxDpr: 2,
 
     /* the numerals (v3) */
-    numbers: 'above',       /* r12 'above' (Koji, 5 Dec 2026: the step numbers above their images): one numeral at the top of the
+    numbers: 'headline',    /* r12b (Andrew, 7 Dec 2026: "the number on its own is terrible"): 'headline' again, "1. Fights infection",
+                               and the whole label (number, title, subline) sits above the scene in the Designer. Was r12 'above' (Koji, 5 Dec 2026: the step numbers above their images): one numeral at the top of the
                                scene's band, in the step headline's type, changing with its step; the headlines lose theirs. */    /* 'headline' (Andrew, 5 Nov 2026): each step's numeral is part of its headline, in the headline's own
                                font ("1. Fights infection"), and on the rail; nothing on the scene. 'rail+canvas' (4 Nov): on the
                                rail and, one at a time, on the scene. 'rail': the rail only (and the phone's steps). 'off': none */
+    labelAbove: true,       /* r12b: reduced motion puts each step's label above its still (the still follows the words) */
     aboveGap: 0.6,          /* numbers 'above': the numeral's distance below the headline's band edge, in the numeral's own size */
     numberOffset: [-36, -32],  /* px from the point a numeral names to the numeral's centre: a little up and left */
     tickPx: 0,              /* 0: the numeral alone. 14: a 14 px hairline from it toward the point it names */
@@ -1400,8 +1402,9 @@
         img.alt = '';
         img.width = w; img.height = h;
         img.src = canvas.toDataURL('image/png');
-        li.insertBefore(img, li.firstChild);
-        if (KNOBS.numbers === 'above') {
+        if (KNOBS.labelAbove) { img.style.margin = '1.25rem 0 0'; li.appendChild(img); }
+        else li.insertBefore(img, li.firstChild);
+        if (KNOBS.numbers === 'above' && !KNOBS.labelAbove) {
           /* r12: the step's numeral above its still, in the headline's type */
           var n = document.createElement('p');
           n.className = 'props__still-n';
